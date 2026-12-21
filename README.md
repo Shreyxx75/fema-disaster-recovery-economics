@@ -117,7 +117,7 @@ To run a fast verification test on a 50,000-record sample:
 python src/fema_disaster_analytics.py --sample 50000
 ```
 
-To stream the full 850,000+ record OpenFEMA archive and regenerate all statistical summaries, models, and plot-ready CSV tables (including `rq1_annual_category_shares.csv`, `rq1_incident_category_treemap.csv`, and `rq2_cost_plot_sample.csv`):
+To stream the full 850,000+ record OpenFEMA archive and regenerate all statistical summaries, models, and plot-ready CSV tables:
 
 ```bash
 python src/fema_disaster_analytics.py
