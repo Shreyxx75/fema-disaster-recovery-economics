@@ -432,35 +432,10 @@ def build_analytical_dataset(
     return df_clean, audit
 
 
-#  3. Research Question 1: Funding Distribution by Damage Category & Temporal Shifts
-def analyze_rq1_damage_categories(df: pd.DataFrame) -> Dict[str, object]:
-    """Computes category-level funding totals and two-decade proportional shifts."""
-    cat_summary = (
-        df.groupby("damage_cat_label", as_index=False)
-        .agg(
-            project_count=("federalShareObligated", "size"),
-            total_obligated_usd=("federalShareObligated", "sum"),
-            median_obligated_usd=("federalShareObligated", "median"),
-            mean_obligated_usd=("federalShareObligated", "mean"),
-        )
-        .sort_values("total_obligated_usd", ascending=False)
-    )
-    cat_summary["share_of_total_pct"] = (
-        cat_summary["total_obligated_usd"] / cat_summary["total_obligated_usd"].sum() * 100
-    )
-    cat_summary.to_csv(TABLE_DIR / "rq1_damage_category_summary.csv", index=False)
-
-    # Annual proportional shift (last two decades: 2005-2025)
-    annual = (
-        df[df["declaration_year"].between(2005, 2025)]
-        .groupby(["declaration_year", "damage_cat_label"], as_index=False)["federalShareObligated"]
-        .sum()
-    )
-    annual["annual_total"] = annual.groupby("declaration_year")["federalShareObligated"].transform("sum")
-    annual["pct_share"] = annual["federalShareObligated"] / annual["annual_total"] * 100
-
-    # Interactive Figure 1: Stacked Area Plot of Funding Shares Over Time
-    fig_area = px.area(
+#  Reusable Figure Builders (imported directly by notebooks & pipeline)
+def make_rq1_area_figure(annual: pd.DataFrame) -> go.Figure:
+    """Builds Figure 1: Stacked area chart of annual funding shares by category."""
+    fig = px.area(
         annual,
         x="declaration_year",
         y="pct_share",
@@ -473,21 +448,13 @@ def analyze_rq1_damage_categories(df: pd.DataFrame) -> Dict[str, object]:
         },
         template="plotly_white",
     )
-    fig_area.update_layout(hovermode="x unified", legend_title_text="FEMA Damage Category")
-    fig_area.write_html(FIG_DIR / "fig1_rq1_category_trends.html")
+    fig.update_layout(hovermode="x unified", legend_title_text="FEMA Damage Category")
+    return fig
 
-    # Interactive Figure 2: Drill-Down Treemap (Incident Type -> Damage Category)
-    top_incidents = df["incidentType"].value_counts().nlargest(6).index
-    tree_df = (
-        df[df["incidentType"].isin(top_incidents)]
-        .groupby(["incidentType", "damage_cat_label"], as_index=False)
-        .agg(
-            total_obligated=("federalShareObligated", "sum"),
-            median_lag=("obligation_lag_days", "median"),
-            projects=("federalShareObligated", "size"),
-        )
-    )
-    fig_tree = px.treemap(
+
+def make_rq1_treemap_figure(tree_df: pd.DataFrame) -> go.Figure:
+    """Builds Figure 2: Drill-down treemap (Incident Type -> Damage Category)."""
+    return px.treemap(
         tree_df,
         path=[px.Constant("All Major Disasters"), "incidentType", "damage_cat_label"],
         values="total_obligated",
@@ -496,31 +463,14 @@ def analyze_rq1_damage_categories(df: pd.DataFrame) -> Dict[str, object]:
         hover_data={"projects": ":,", "total_obligated": ":$,.0f", "median_lag": ":.1f"},
         title="RQ1 & RQ4: Federal Funding Allocation by Disaster Type & Damage Category (Colored by Median Obligation Lag Days)",
     )
-    fig_tree.write_html(FIG_DIR / "fig2_funding_treemap.html")
-
-    return {
-        "top_category": cat_summary.iloc[0]["damage_cat_label"],
-        "top_category_share_pct": round(float(cat_summary.iloc[0]["share_of_total_pct"]), 2),
-    }
 
 
-def build_county_choropleth(df: pd.DataFrame) -> None:
-    """Generates an interactive U.S. county-level choropleth of federal aid density."""
-    county_agg = (
-        df.dropna(subset=["fips_code"])
-        .groupby(["fips_code", "state_abbr"], as_index=False)
-        .agg(
-            total_obligated=("federalShareObligated", "sum"),
-            project_count=("federalShareObligated", "size"),
-            median_lag_days=("obligation_lag_days", "median"),
-        )
-    )
-    county_agg["log10_obligated"] = np.log10(county_agg["total_obligated"].clip(lower=1))
-    county_agg.to_csv(TABLE_DIR / "county_funding_summary.csv", index=False)
-
-    counties_geojson = load_counties_geojson()
-    fig_map = px.choropleth(
-        county_agg,
+def make_county_choropleth_figure(county_agg: pd.DataFrame, counties_geojson: dict) -> go.Figure:
+    """Builds Figure 3: U.S. county-level choropleth of federal aid density."""
+    plot_df = county_agg.copy()
+    plot_df["fips_code"] = plot_df["fips_code"].astype(str).str.strip().str.zfill(5)
+    fig = px.choropleth(
+        plot_df,
         geojson=counties_geojson,
         locations="fips_code",
         color="log10_obligated",
@@ -537,13 +487,188 @@ def build_county_choropleth(df: pd.DataFrame) -> None:
         labels={"log10_obligated": "Log10 Federal Aid ($)"},
         title="U.S. County-Level Federal Disaster Recovery Funding Density (OpenFEMA PA)",
     )
-    fig_map.update_layout(margin={"r": 0, "t": 50, "l": 0, "b": 0})
-    fig_map.write_html(FIG_DIR / "fig3_county_funding_choropleth.html")
+    fig.update_layout(margin={"r": 0, "t": 50, "l": 0, "b": 0})
+    return fig
+
+
+def make_rq2_cost_boxplot(
+    plot_sample: pd.DataFrame, kw_cost_stat: float, kw_cost_p: float
+) -> go.Figure:
+    """Builds Figure 4: Log-scale box plot of per-project cost by disaster type."""
+    fig = px.box(
+        plot_sample,
+        x="incident_clean",
+        y="federalShareObligated",
+        color="incident_clean",
+        log_y=True,
+        title=f"RQ2: Per-Project Federal Recovery Cost by Disaster Type (Kruskal-Wallis H={kw_cost_stat:,.1f}, p={kw_cost_p:.2e})",
+        labels={
+            "incident_clean": "Disaster Type",
+            "federalShareObligated": "Federal Share Obligated (USD, Log Scale)",
+        },
+        template="plotly_white",
+    )
+    fig.update_layout(showlegend=False)
+    return fig
+
+
+def make_rq2_regional_cost_share_figure(
+    region_stats: pd.DataFrame, kw_reg_stat: float
+) -> go.Figure:
+    """Builds Figure 5: Regional cost-share bar chart ordered Regions 1 -> 10."""
+    ordered = (
+        region_stats.assign(
+            _region_num=region_stats["fema_region"].str.extract(r"(\d+)")[0].astype(int)
+        )
+        .sort_values("_region_num")
+        .drop(columns="_region_num")
+    )
+    return px.bar(
+        ordered,
+        x="fema_region",
+        y="pct_above_75",
+        color="mean_share",
+        color_continuous_scale="Blues",
+        category_orders={"fema_region": ordered["fema_region"].tolist()},
+        text=ordered["pct_above_75"].map(lambda x: f"{x:.1f}%"),
+        title=f"RQ2: Regional Disparity in Enhanced Federal Cost-Share (>75% Match) (Kruskal-Wallis H={kw_reg_stat:,.1f})",
+        labels={
+            "fema_region": "FEMA Region",
+            "pct_above_75": "Projects Exceeding Standard 75% Federal Share (%)",
+            "mean_share": "Mean Cost Share",
+        },
+        template="plotly_white",
+    )
+
+
+def make_rq3_keywords_figure(top_keywords: pd.DataFrame, top_n: int = 20) -> go.Figure:
+    """Builds Figure 6: Top N high-cost infrastructure keywords from TF-IDF Ridge."""
+    return px.bar(
+        top_keywords.head(top_n).sort_values("ridge_log_cost_coef"),
+        x="ridge_log_cost_coef",
+        y="keyword",
+        orientation="h",
+        color="outlier_log_odds",
+        color_continuous_scale="OrRd",
+        hover_data={"doc_frequency": ":,"},
+        title="RQ3: Infrastructure Keywords Most Strongly Associated with High-Cost Recovery Projects (TF-IDF Ridge)",
+        labels={
+            "ridge_log_cost_coef": "Ridge Coefficient on Log(Federal Obligated Cost)",
+            "keyword": "Infrastructure Keyword / Bigram",
+            "outlier_log_odds": "Top-5% Outlier Log-Odds",
+        },
+        template="plotly_white",
+    )
+
+
+def make_rq4_lag_figure(lag_summary: pd.DataFrame) -> go.Figure:
+    """Builds Figure 7: Grouped bar chart of median obligation lag by type & size."""
+    return px.bar(
+        lag_summary,
+        x="incidentType",
+        y="median_lag_days",
+        color="projectSize",
+        barmode="group",
+        text=lag_summary["median_lag_days"].map(lambda x: f"{x:.0f}d"),
+        title="RQ4: Median Declaration-to-Obligation Lag (Days) by Disaster Type & Project Size",
+        labels={
+            "incidentType": "Disaster Type",
+            "median_lag_days": "Median Obligation Lag (Days)",
+            "projectSize": "FEMA Project Size",
+        },
+        template="plotly_white",
+    )
+
+
+#  3. Research Question 1: Funding Distribution by Damage Category & Temporal Shifts
+def analyze_rq1_damage_categories(
+    df: pd.DataFrame, save_outputs: bool = True
+) -> Tuple[Dict[str, object], Dict[str, go.Figure]]:
+    """Computes category-level funding totals, two-decade shifts, and returns figures."""
+    cat_summary = (
+        df.groupby("damage_cat_label", as_index=False)
+        .agg(
+            project_count=("federalShareObligated", "size"),
+            total_obligated_usd=("federalShareObligated", "sum"),
+            median_obligated_usd=("federalShareObligated", "median"),
+            mean_obligated_usd=("federalShareObligated", "mean"),
+        )
+        .sort_values("total_obligated_usd", ascending=False)
+    )
+    cat_summary["share_of_total_pct"] = (
+        cat_summary["total_obligated_usd"] / cat_summary["total_obligated_usd"].sum() * 100
+    )
+
+    # Annual proportional shift (last two decades: 2005-2025)
+    annual = (
+        df[df["declaration_year"].between(2005, 2025)]
+        .groupby(["declaration_year", "damage_cat_label"], as_index=False)["federalShareObligated"]
+        .sum()
+    )
+    annual["annual_total"] = annual.groupby("declaration_year")["federalShareObligated"].transform("sum")
+    annual["pct_share"] = annual["federalShareObligated"] / annual["annual_total"] * 100
+
+    # Drill-Down Treemap data (Incident Type -> Damage Category)
+    top_incidents = df["incidentType"].value_counts().nlargest(6).index
+    tree_df = (
+        df[df["incidentType"].isin(top_incidents)]
+        .groupby(["incidentType", "damage_cat_label"], as_index=False)
+        .agg(
+            total_obligated=("federalShareObligated", "sum"),
+            median_lag=("obligation_lag_days", "median"),
+            projects=("federalShareObligated", "size"),
+        )
+    )
+
+    fig_area = make_rq1_area_figure(annual)
+    fig_tree = make_rq1_treemap_figure(tree_df)
+
+    if save_outputs:
+        cat_summary.to_csv(TABLE_DIR / "rq1_damage_category_summary.csv", index=False)
+        annual.to_csv(TABLE_DIR / "rq1_annual_category_shares.csv", index=False)
+        tree_df.to_csv(TABLE_DIR / "rq1_incident_category_treemap.csv", index=False)
+#        fig_area.write_html(FIG_DIR / "fig1_rq1_category_trends.html")
+#        fig_tree.write_html(FIG_DIR / "fig2_funding_treemap.html")
+
+    metrics = {
+        "top_category": cat_summary.iloc[0]["damage_cat_label"],
+        "top_category_share_pct": round(float(cat_summary.iloc[0]["share_of_total_pct"]), 2),
+    }
+    figures = {
+        "fig1_rq1_category_trends": fig_area,
+        "fig2_funding_treemap": fig_tree,
+    }
+    return metrics, figures
+
+
+def build_county_choropleth(df: pd.DataFrame, save_outputs: bool = True) -> go.Figure:
+    """Generates and returns an interactive U.S. county-level choropleth of federal aid density."""
+    county_agg = (
+        df.dropna(subset=["fips_code"])
+        .groupby(["fips_code", "state_abbr"], as_index=False)
+        .agg(
+            total_obligated=("federalShareObligated", "sum"),
+            project_count=("federalShareObligated", "size"),
+            median_lag_days=("obligation_lag_days", "median"),
+        )
+    )
+    county_agg["log10_obligated"] = np.log10(county_agg["total_obligated"].clip(lower=1))
+
+    counties_geojson = load_counties_geojson()
+    fig_map = make_county_choropleth_figure(county_agg, counties_geojson)
+
+    if save_outputs:
+        county_agg.to_csv(TABLE_DIR / "county_funding_summary.csv", index=False)
+#        fig_map.write_html(FIG_DIR / "fig3_county_funding_choropleth.html")
+
+    return fig_map
 
 
 #  4. Research Question 2: Disaster Type & Regional Disparities (Non-Parametric Tests)
-def analyze_rq2_disparities(df: pd.DataFrame) -> Dict[str, object]:
-    """Tests cost differences across disaster types and cost-share disparities across FEMA regions."""
+def analyze_rq2_disparities(
+    df: pd.DataFrame, save_outputs: bool = True
+) -> Tuple[Dict[str, object], Dict[str, go.Figure]]:
+    """Tests cost differences across disaster types, regional cost shares, and returns figures."""
     major_types = ["Hurricane", "Severe Storm", "Severe Storm(s)", "Fire", "Flood", "Snowstorm"]
     sub = df[df["incidentType"].isin(major_types)].copy()
     # Harmonize OpenFEMA's historical 'Severe Storm(s)' naming with 'Severe Storm'
@@ -561,7 +686,6 @@ def analyze_rq2_disparities(df: pd.DataFrame) -> Dict[str, object]:
         )
         .sort_values("median_cost", ascending=False)
     )
-    type_stats.to_csv(TABLE_DIR / "rq2_disaster_type_costs.csv", index=False)
 
     # Kruskal-Wallis H-test: Per-project recovery cost across disaster types
     groups_cost = [g["federalShareObligated"].values for _, g in sub.groupby("incident_clean")]
@@ -590,7 +714,6 @@ def analyze_rq2_disparities(df: pd.DataFrame) -> Dict[str, object]:
     if not pw_df.empty:
         pw_df["p_holm"] = multipletests(pw_df["p_raw"], method="holm")[1]
         pw_df["significant_05"] = pw_df["p_holm"] < 0.05
-        pw_df.to_csv(TABLE_DIR / "rq2_pairwise_mannwhitney.csv", index=False)
 
     # Kruskal-Wallis H-test: Federal Cost-Share % across FEMA Regions 1-10
     reg_df = df[df["fema_region"].str.startswith("Region ")].dropna(subset=["federal_cost_share"])
@@ -604,45 +727,26 @@ def analyze_rq2_disparities(df: pd.DataFrame) -> Dict[str, object]:
         )
         .sort_values("mean_share", ascending=False)
     )
-    region_stats.to_csv(TABLE_DIR / "rq2_fema_region_cost_share.csv", index=False)
 
     groups_reg = [g["federal_cost_share"].values for _, g in reg_df.groupby("fema_region")]
     kw_reg_stat, kw_reg_p = stats.kruskal(*groups_reg)
 
-    # Interactive Figure 4: Box Plot of Per-Project Cost (Log Scale) by Disaster Type
-    plot_sample = sub.sample(n=min(len(sub), 40_000), random_state=42)
-    fig_box = px.box(
-        plot_sample,
-        x="incident_clean",
-        y="federalShareObligated",
-        color="incident_clean",
-        log_y=True,
-        title=f"RQ2: Per-Project Federal Recovery Cost by Disaster Type (Kruskal-Wallis H={kw_cost_stat:,.1f}, p={kw_cost_p:.2e})",
-        labels={"incident_clean": "Disaster Type", "federalShareObligated": "Federal Share Obligated (USD, Log Scale)"},
-        template="plotly_white",
+    plot_sample = sub[["incident_clean", "federalShareObligated"]].sample(
+        n=min(len(sub), 40_000), random_state=42
     )
-    fig_box.update_layout(showlegend=False)
-    fig_box.write_html(FIG_DIR / "fig4_rq2_cost_by_disaster_type.html")
+    fig_box = make_rq2_cost_boxplot(plot_sample, kw_cost_stat, kw_cost_p)
+    fig_reg = make_rq2_regional_cost_share_figure(region_stats, kw_reg_stat)
 
-    # Interactive Figure 5: Regional Cost-Share Bar Chart (% of Projects Receiving >75% Federal Match)
-    fig_reg = px.bar(
-        region_stats.sort_values("fema_region"),
-        x="fema_region",
-        y="pct_above_75",
-        color="mean_share",
-        color_continuous_scale="Blues",
-        text=region_stats.sort_values("fema_region")["pct_above_75"].map(lambda x: f"{x:.1f}%"),
-        title=f"RQ2: Regional Disparity in Enhanced Federal Cost-Share (>75% Match) (Kruskal-Wallis H={kw_reg_stat:,.1f})",
-        labels={
-            "fema_region": "FEMA Region",
-            "pct_above_75": "Projects Exceeding Standard 75% Federal Share (%)",
-            "mean_share": "Mean Cost Share",
-        },
-        template="plotly_white",
-    )
-    fig_reg.write_html(FIG_DIR / "fig5_rq2_regional_cost_share.html")
+    if save_outputs:
+        type_stats.to_csv(TABLE_DIR / "rq2_disaster_type_costs.csv", index=False)
+        if not pw_df.empty:
+            pw_df.to_csv(TABLE_DIR / "rq2_pairwise_mannwhitney.csv", index=False)
+        region_stats.to_csv(TABLE_DIR / "rq2_fema_region_cost_share.csv", index=False)
+        plot_sample.to_csv(TABLE_DIR / "rq2_cost_plot_sample.csv", index=False)
+#        fig_box.write_html(FIG_DIR / "fig4_rq2_cost_by_disaster_type.html")
+#        fig_reg.write_html(FIG_DIR / "fig5_rq2_regional_cost_share.html")
 
-    return {
+    metrics = {
         "kw_incident_H": round(float(kw_cost_stat), 2),
         "kw_incident_p": float(kw_cost_p),
         "highest_median_incident": type_stats.iloc[0]["incident_clean"],
@@ -650,11 +754,18 @@ def analyze_rq2_disparities(df: pd.DataFrame) -> Dict[str, object]:
         "kw_region_cost_share_H": round(float(kw_reg_stat), 2),
         "kw_region_cost_share_p": float(kw_reg_p),
     }
+    figures = {
+        "fig4_rq2_cost_by_disaster_type": fig_box,
+        "fig5_rq2_regional_cost_share": fig_reg,
+    }
+    return metrics, figures
 
 
 #  5. Research Question 3: NLP on Project Titles & High-Cost Infrastructure Outliers
-def analyze_rq3_nlp_keywords(df: pd.DataFrame) -> Dict[str, object]:
-    """Applies TF-IDF + Ridge & Logistic Regression to identify cost-driving infrastructure terms."""
+def analyze_rq3_nlp_keywords(
+    df: pd.DataFrame, save_outputs: bool = True
+) -> Tuple[Dict[str, object], Dict[str, go.Figure]]:
+    """Applies TF-IDF + Ridge & Logistic Regression to identify cost-driving terms and returns figure."""
     text_df = df[df["project_text"].str.len() >= 5].copy()
     if len(text_df) > 250_000:
         # Stratified downsample on cost_tier to keep TF-IDF memory bounded on laptops
@@ -704,38 +815,26 @@ def analyze_rq3_nlp_keywords(df: pd.DataFrame) -> Dict[str, object]:
     ).sort_values("ridge_log_cost_coef", ascending=False)
 
     top25 = kw_df.head(25)
-    top25.to_csv(TABLE_DIR / "rq3_top_cost_keywords.csv", index=False)
+    fig_kw = make_rq3_keywords_figure(top25)
 
-    # Interactive Figure 6: Top 20 High-Cost Infrastructure Keywords
-    fig_kw = px.bar(
-        top25.head(20).sort_values("ridge_log_cost_coef"),
-        x="ridge_log_cost_coef",
-        y="keyword",
-        orientation="h",
-        color="outlier_log_odds",
-        color_continuous_scale="OrRd",
-        hover_data={"doc_frequency": ":,"},
-        title="RQ3: Infrastructure Keywords Most Strongly Associated with High-Cost Recovery Projects (TF-IDF Ridge)",
-        labels={
-            "ridge_log_cost_coef": "Ridge Coefficient on Log(Federal Obligated Cost)",
-            "keyword": "Infrastructure Keyword / Bigram",
-            "outlier_log_odds": "Top-5% Outlier Log-Odds",
-        },
-        template="plotly_white",
-    )
-    fig_kw.write_html(FIG_DIR / "fig6_rq3_nlp_cost_keywords.html")
+    if save_outputs:
+        top25.to_csv(TABLE_DIR / "rq3_top_cost_keywords.csv", index=False)
+#        fig_kw.write_html(FIG_DIR / "fig6_rq3_nlp_cost_keywords.html")
 
-    return {
+    metrics = {
         "nlp_sample_size": int(len(text_df)),
         "p95_outlier_threshold_usd": round(p95_threshold, 2),
         "tfidf_ridge_r2": round(r2_text, 4),
         "top_5_keywords": top25["keyword"].head(5).tolist(),
     }
+    return metrics, {"fig6_rq3_nlp_cost_keywords": fig_kw}
 
 
 #  6. Research Question 4: Declaration-to-Obligation Lag & Predictive Modeling
-def analyze_rq4_lag_and_modeling(df: pd.DataFrame) -> Dict[str, object]:
-    """Quantifies administrative lag drivers via HC3-robust OLS and predicts cost tiers."""
+def analyze_rq4_lag_and_modeling(
+    df: pd.DataFrame, save_outputs: bool = True
+) -> Tuple[Dict[str, object], Dict[str, go.Figure]]:
+    """Quantifies administrative lag via HC3-robust OLS, predicts cost tiers, and returns figure."""
     # Exclude negative lag anomalies (pre-declaration emergency obligations) & extreme >10yr tail
     lag_df = df[df["obligation_lag_days"].between(0, 3650)].copy()
     lag_df["log_lag"] = np.log1p(lag_df["obligation_lag_days"])
@@ -762,7 +861,6 @@ def analyze_rq4_lag_and_modeling(df: pd.DataFrame) -> Dict[str, object]:
             "p_value": ols_model.pvalues.values,
         }
     )
-    coef_table.to_csv(TABLE_DIR / "rq4_lag_ols_coefficients.csv", index=False)
 
     # Lag summary by projectSize & incidentType
     lag_summary = (
@@ -773,25 +871,8 @@ def analyze_rq4_lag_and_modeling(df: pd.DataFrame) -> Dict[str, object]:
             p90_lag_days=("obligation_lag_days", lambda s: s.quantile(0.90)),
         )
     )
-    lag_summary.to_csv(TABLE_DIR / "rq4_lag_bottlenecks.csv", index=False)
 
-    # Interactive Figure 7: Administrative Lag by Incident Type & Project Size
-    fig_lag = px.bar(
-        lag_summary,
-        x="incidentType",
-        y="median_lag_days",
-        color="projectSize",
-        barmode="group",
-        text=lag_summary["median_lag_days"].map(lambda x: f"{x:.0f}d"),
-        title="RQ4: Median Declaration-to-Obligation Lag (Days) by Disaster Type & Project Size",
-        labels={
-            "incidentType": "Disaster Type",
-            "median_lag_days": "Median Obligation Lag (Days)",
-            "projectSize": "FEMA Project Size",
-        },
-        template="plotly_white",
-    )
-    fig_lag.write_html(FIG_DIR / "fig7_rq4_obligation_lag.html")
+    fig_lag = make_rq4_lag_figure(lag_summary)
 
     # Multi-Class Classification: Predicting Project Cost Tiers (Scikit-Learn)
     clf_df = model_df.dropna(subset=["cost_tier"]).copy()
@@ -826,11 +907,15 @@ def analyze_rq4_lag_and_modeling(df: pd.DataFrame) -> Dict[str, object]:
     roc_auc = float(roc_auc_score(y_test, y_prob, multi_class="ovr", average="macro"))
     logger.info("Cost-Tier Classifier -> Macro-F1: %.3f | Macro ROC-AUC: %.3f", macro_f1, roc_auc)
 
-    (TABLE_DIR / "rq4_cost_tier_classification_report.txt").write_text(
-        classification_report(y_test, y_pred), encoding="utf-8"
-    )
+    if save_outputs:
+        coef_table.to_csv(TABLE_DIR / "rq4_lag_ols_coefficients.csv", index=False)
+        lag_summary.to_csv(TABLE_DIR / "rq4_lag_bottlenecks.csv", index=False)
+#       fig_lag.write_html(FIG_DIR / "fig7_rq4_obligation_lag.html")
+        (TABLE_DIR / "rq4_cost_tier_classification_report.txt").write_text(
+            classification_report(y_test, y_pred), encoding="utf-8"
+        )
 
-    return {
+    metrics = {
         "median_lag_days_overall": round(float(lag_df["obligation_lag_days"].median()), 1),
         "p90_lag_days_overall": round(float(lag_df["obligation_lag_days"].quantile(0.90)), 1),
         "ols_lag_r2": round(float(ols_model.rsquared), 4),
@@ -838,10 +923,15 @@ def analyze_rq4_lag_and_modeling(df: pd.DataFrame) -> Dict[str, object]:
         "cost_tier_macro_f1": round(macro_f1, 4),
         "cost_tier_macro_auc": round(roc_auc, 4),
     }
+    return metrics, {"fig7_rq4_obligation_lag": fig_lag}
 
 
 #  7. Main Pipeline Execution
-def run_pipeline(sample_limit: Optional[int] = None, force_refresh: bool = False) -> None:
+def run_pipeline(
+    sample_limit: Optional[int] = None,
+    force_refresh: bool = False,
+    save_outputs: bool = True,
+) -> Tuple[Dict[str, object], Dict[str, go.Figure]]:
     client = OpenFEMAClient()
 
     logger.info("=== Step 1/5: Ingesting OpenFEMA Datasets ===")
@@ -853,15 +943,15 @@ def run_pipeline(sample_limit: Optional[int] = None, force_refresh: bool = False
     df, audit_metrics = build_analytical_dataset(pa_raw, decl_raw, web_raw)
 
     logger.info("=== Step 3/5: RQ1 Category Analysis & County Choropleth ===")
-    rq1_metrics = analyze_rq1_damage_categories(df)
-    build_county_choropleth(df)
+    rq1_metrics, rq1_figs = analyze_rq1_damage_categories(df, save_outputs=save_outputs)
+    fig_map = build_county_choropleth(df, save_outputs=save_outputs)
 
     logger.info("=== Step 4/5: RQ2 Non-Parametric Tests & RQ3 NLP Analysis ===")
-    rq2_metrics = analyze_rq2_disparities(df)
-    rq3_metrics = analyze_rq3_nlp_keywords(df)
+    rq2_metrics, rq2_figs = analyze_rq2_disparities(df, save_outputs=save_outputs)
+    rq3_metrics, rq3_figs = analyze_rq3_nlp_keywords(df, save_outputs=save_outputs)
 
     logger.info("=== Step 5/5: RQ4 Obligation Lag OLS & Cost-Tier Classifier ===")
-    rq4_metrics = analyze_rq4_lag_and_modeling(df)
+    rq4_metrics, rq4_figs = analyze_rq4_lag_and_modeling(df, save_outputs=save_outputs)
 
     summary = {
         "audit": audit_metrics,
@@ -870,10 +960,21 @@ def run_pipeline(sample_limit: Optional[int] = None, force_refresh: bool = False
         "rq3": rq3_metrics,
         "rq4": rq4_metrics,
     }
-    summary_path = OUTPUT_DIR / "summary_metrics.json"
-    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    logger.info("Pipeline complete! All metrics saved to %s", summary_path)
-    logger.info("Interactive HTML charts saved to %s", FIG_DIR)
+    figures: Dict[str, go.Figure] = {
+        **rq1_figs,
+        "fig3_county_funding_choropleth": fig_map,
+        **rq2_figs,
+        **rq3_figs,
+        **rq4_figs,
+    }
+
+    if save_outputs:
+        summary_path = OUTPUT_DIR / "summary_metrics.json"
+        summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        logger.info("Pipeline complete! All metrics saved to %s", summary_path)
+#       logger.info("Interactive HTML charts saved to %s", FIG_DIR)
+
+    return summary, figures
 
 
 if __name__ == "__main__":

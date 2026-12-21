@@ -1,0 +1,45 @@
+incidentType,damage_cat_label,total_obligated,median_lag,projects
+Biological,B - Emergency Protective Measures,94894793942.13,863.0,36749
+Biological,Z - State Management / Admin,2923794700.81,1658.0,2825
+Flood,A - Debris Removal,1040601580.98,167.0,6319
+Flood,B - Emergency Protective Measures,1332553834.28,171.0,12357
+Flood,C - Roads & Bridges,1937861819.59,167.0,44047
+Flood,D - Water Control Facilities,791655618.54,207.0,2504
+Flood,E - Public Buildings & Equipment,931567169.25,225.0,4019
+Flood,F - Public Utilities,451154994.3,181.0,3913
+Flood,"G - Parks, Recreational & Other",352128949.78,201.0,4324
+Flood,Other,318840.68,186.0,3
+Flood,Z - State Management / Admin,308104411.8,339.0,2988
+Hurricane,A - Debris Removal,15481672576.95,185.0,30988
+Hurricane,B - Emergency Protective Measures,23945224946.62,205.0,63683
+Hurricane,C - Roads & Bridges,11490922555.14,225.0,31662
+Hurricane,D - Water Control Facilities,1282787429.54,356.0,2407
+Hurricane,E - Public Buildings & Equipment,33883409649.62,319.0,61575
+Hurricane,F - Public Utilities,32889893256.8,238.0,13485
+Hurricane,"G - Parks, Recreational & Other",6321433139.74,296.0,22160
+Hurricane,Z - State Management / Admin,7239115657.46,567.0,6499
+Severe Ice Storm,A - Debris Removal,962009494.36,82.0,7761
+Severe Ice Storm,B - Emergency Protective Measures,225194463.93,83.0,7401
+Severe Ice Storm,C - Roads & Bridges,139011767.84,95.0,3763
+Severe Ice Storm,D - Water Control Facilities,4745821.640000001,123.0,50
+Severe Ice Storm,E - Public Buildings & Equipment,7362234.48,102.0,1383
+Severe Ice Storm,F - Public Utilities,560047347.17,77.0,1809
+Severe Ice Storm,"G - Parks, Recreational & Other",2339143.64,99.0,362
+Severe Ice Storm,Z - State Management / Admin,24207861.19,136.0,186
+Severe Storm(s),A - Debris Removal,2525719443.02,108.0,35834
+Severe Storm(s),B - Emergency Protective Measures,2723926621.87,114.0,62895
+Severe Storm(s),C - Roads & Bridges,5004874537.56,122.0,167388
+Severe Storm(s),D - Water Control Facilities,955632127.67,197.0,8584
+Severe Storm(s),E - Public Buildings & Equipment,2068816846.22,145.0,24433
+Severe Storm(s),F - Public Utilities,4582866408.11,136.0,23066
+Severe Storm(s),"G - Parks, Recreational & Other",971082148.99,145.0,17205
+Severe Storm(s),Other,12130.669999999998,192.0,2
+Severe Storm(s),Z - State Management / Admin,804328685.17,364.0,12007
+Snow,A - Debris Removal,29407474.5,150.0,625
+Snow,B - Emergency Protective Measures,1062923821.4,69.0,32337
+Snow,C - Roads & Bridges,10112753.79,143.0,392
+Snow,D - Water Control Facilities,735071.0,294.0,2
+Snow,E - Public Buildings & Equipment,11418402.8,160.0,924
+Snow,F - Public Utilities,89402647.29,131.0,283
+Snow,"G - Parks, Recreational & Other",7892398.5,159.0,202
+Snow,Z - State Management / Admin,16317913.13,269.5,200
