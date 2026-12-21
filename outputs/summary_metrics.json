@@ -1,0 +1,45 @@
+{
+  "audit": {
+    "raw_pa_rows": 852658,
+    "raw_declarations_rows": 70702,
+    "reconciliation_disasters_matched": 1811,
+    "reconciliation_corr": 0.9999967167083967,
+    "deobligation_count": 31073,
+    "deobligation_pct": 3.644251270732228,
+    "net_federal_obligated_usd": 285975881904.28,
+    "clean_analytical_rows": 821135,
+    "clean_federal_obligated_usd": 286449811070.14
+  },
+  "rq1": {
+    "top_category": "B - Emergency Protective Measures",
+    "top_category_share_pct": 45.84
+  },
+  "rq2": {
+    "kw_incident_H": 18598.92,
+    "kw_incident_p": 0.0,
+    "highest_median_incident": "Hurricane",
+    "highest_median_usd": 14832.9,
+    "kw_region_cost_share_H": 38552.92,
+    "kw_region_cost_share_p": 0.0
+  },
+  "rq3": {
+    "nlp_sample_size": 250000,
+    "p95_outlier_threshold_usd": 489030.77,
+    "tfidf_ridge_r2": 0.2277,
+    "top_5_keywords": [
+      "faast",
+      "ssm",
+      "expedited",
+      "sca",
+      "rapid"
+    ]
+  },
+  "rq4": {
+    "median_lag_days_overall": 167.0,
+    "p90_lag_days_overall": 629.0,
+    "ols_lag_r2": 0.4389,
+    "ols_log_amount_coef": 0.1441,
+    "cost_tier_macro_f1": 0.3694,
+    "cost_tier_macro_auc": 0.788
+  }
+}

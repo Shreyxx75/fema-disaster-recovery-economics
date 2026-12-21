@@ -1,0 +1,10 @@
+                     precision    recall  f1-score   support
+
+  Large ($100K-$1M)       0.41      0.24      0.30      3227
+Medium ($25K-$100K)       0.41      0.09      0.14      5635
+        Mega (>$1M)       0.52      0.12      0.20       817
+      Small (<$25K)       0.73      0.97      0.83     20321
+
+           accuracy                           0.70     30000
+          macro avg       0.52      0.35      0.37     30000
+       weighted avg       0.63      0.70      0.63     30000

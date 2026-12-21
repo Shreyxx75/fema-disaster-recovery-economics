@@ -1,0 +1,13 @@
+incidentType,projectSize,n_projects,median_lag_days,p90_lag_days
+Biological,Large,9234,788.5,1753.0
+Biological,Small,30340,943.0,1650.0
+Flood,Large,8570,235.0,572.0
+Flood,Small,71900,172.0,392.0
+Hurricane,Large,49448,337.0,1364.0
+Hurricane,Small,182784,232.0,667.0
+Severe Ice Storm,Large,4146,94.5,207.0
+Severe Ice Storm,Small,18568,84.0,162.0
+Severe Storm(s),Large,34666,155.0,505.0
+Severe Storm(s),Small,316527,123.0,320.0
+Snow,Large,4167,89.0,214.80000000000018
+Snow,Small,30798,70.0,186.0
