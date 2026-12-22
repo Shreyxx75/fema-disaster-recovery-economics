@@ -144,11 +144,11 @@ Run all cells to inspect every table and generate all 7 figures directly from th
 
 ## AI-Assisted Development Workflow
 
-In accordance with MDAN-622 project guidelines, AI coding assistants were integrated into the software development lifecycle while maintaining human-in-the-loop oversight over all analytical decisions:
+In accordance with MDAN-622 project guidelines, **Gemini**, **GitHub Copilot**, and **VS Code Copilot Agent Mode** were used iteratively across the development lifecycle alongside human-in-the-loop verification:
 
-- **AI-Accelerated Tasks:** Scaffolding the streaming OpenFEMA bulk download client with retry logic, refactoring Plotly figure builders into a hybrid `.py` pipeline + `.ipynb` walkthrough, structuring GeoJSON choropleth hover templates, and setting up Scikit-learn `ColumnTransformer` and `TfidfVectorizer` pipelines.
-
-- **Human Domain Verification:** Diagnosing and fixing OpenFEMA API gateway timeouts by switching to static bulk Parquet endpoints; preventing many-to-many join fan-out during the county-to-project merge; isolating and auditing negative de-obligations rather than silently dropping them; verifying financial totals against `FemaWebDisasterSummaries`; selecting non-parametric tests (`Kruskal-Wallis`, `Mann-Whitney U`) and `HC3` robust standard errors based on observed data skewness; and verifying numeric region ordering and zero-padded 5-digit FIPS codes across notebook visualizations.
+- **AI Chat & Coding Agent Roles:** **Gemini** supported architecture planning, statistical method selection, documentation, and structuring the hybrid `.py` + interactive Jupyter notebook (`notebooks/fema_visual_walkthrough-v2.ipynb`) workflow. **GitHub Copilot** and **VS Code Copilot Agent Mode** handled inline Python scaffolding, multi-file refactoring, and environment/terminal debugging inside VS Code.
+- **Expanded Python Library Stack:** Accelerated integration of libraries beyond core course basics, including `requests` (streaming with retry logic), `pyarrow` (Parquet caching), `tqdm`, interactive `plotly` GeoJSON choropleths with `kaleido` static PNG export, `statsmodels` (`HC3` robust standard errors, Holm-Bonferroni `multipletests`), and `scikit-learn` (`TfidfVectorizer`, `ColumnTransformer`, `HistGradientBoostingClassifier`).
+- **Human Domain Verification:** Diagnosed OpenFEMA API gateway timeouts (`WinError 10054`) and pivoted to static bulk Parquet endpoints with atomic `.tmp` writes; enforced `validate="many_to_one"` to prevent join fan-out; isolated and audited 31,073 negative de-obligations rather than dropping them; reconciled totals against `FemaWebDisasterSummaries` ($r = 0.999997$); corrected alphabetical FEMA region sorting (`Region 10` next to `Region 1`) in AI-drafted chart code; and selected non-parametric (`Kruskal-Wallis`, `Mann-Whitney U`) and `HC3`-robust methods for skewed distributions.
 
 ## Data Attribution
 
